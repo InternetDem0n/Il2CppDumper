@@ -1,0 +1,46 @@
+name: Export global-metadata.dat
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'global-metadata.dat'
+      - '.github/workflows/export-global-metadata.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export-metadata:
+    name: Validate and export metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate metadata file
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="global-metadata.dat"
+          if [[ ! -s "$file" ]]; then
+            echo "::error::global-metadata.dat is missing or empty"
+            exit 1
+          fi
+          magic=$(od -An -tx1 -N4 "$file" | tr -d ' \n')
+          if [[ "$magic" != "af1bb1fa" ]]; then
+            echo "::error::Unexpected metadata magic: $magic (expected af1bb1fa). This file may be encrypted, obfuscated, or not a Unity IL2CPP metadata file."
+            exit 1
+          fi
+          echo "Metadata file validated: $(stat -c '%s bytes' "$file")"
+          sha256sum "$file" | tee metadata-sha256.txt
+
+      - name: Upload metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-metadata
+          path: |
+            global-metadata.dat
+            metadata-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
